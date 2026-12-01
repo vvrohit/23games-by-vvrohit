@@ -1,0 +1,132 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Guest Arcade – 23 Games</title>
+<style>
+:root{--bg:#f5f6fa;--card:#fff;--fg:#1d1f2b;--bd:#d6d9e5;--ac:#5b5bf0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#14151c;--card:#222433;--fg:#eceef8;--bd:#3a3d52;--ac:#8c8cff;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#14151c;--card:#222433;--fg:#eceef8;--bd:#3a3d52;--ac:#8c8cff;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif;text-align:center}
+main{max-width:640px;margin:auto;padding:12px}
+button,input{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:.6rem .9rem}
+button{cursor:pointer}button:active{transform:scale(.96)}
+.ac{background:var(--ac);color:#fff;border-color:var(--ac)}
+.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center;margin:8px 0}
+.pc{padding:.4rem .7rem;border-radius:20px;background:var(--card);border:1px solid var(--bd);font-size:.9rem}.pc.me{border-color:var(--ac);font-weight:700}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+#cards button{padding:.8rem .4rem}#cards b{display:block;font-size:.85rem}
+.g2,.g3,.g4,.g5{display:grid;gap:8px;max-width:360px;margin:auto}
+.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}.g5{grid-template-columns:repeat(5,1fr)}
+.g3 button,.g4 button,.g5 button{padding:.6rem 0;font-size:1.4rem}.g2 button{height:90px}
+.big{font-size:2rem;padding:1.6rem;width:100%;margin:6px 0}.go{background:#2a2!important;color:#fff}
+.bar{position:relative;height:30px;background:var(--card);border:1px solid var(--bd);border-radius:8px;margin:1rem 0;overflow:hidden}
+.bar i{position:absolute;top:0;width:8px;height:100%;background:#e44}
+.bl{position:absolute;font-size:1.8rem;background:none;border:0;padding:0}
+#play button{margin:4px}#play input{width:9rem;text-align:center}
+#ov{position:fixed;inset:0;background:#000b;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;color:#fff;font-size:1.4rem}
+</style></head><body><main>
+<h1>🎮 Guest Arcade</h1>
+<div class="row"><span class="pc me" id="me"></span><span class="pc">Room: <b id="rc"></b></span><button id="cp">Copy code</button><button id="nr">🎲 New room</button></div>
+<div class="row"><input id="ji" maxlength="8" placeholder="Room code" size="9"><button id="jb">Join</button></div>
+<p id="stat" style="font-size:.85rem;opacity:.8"></p>
+<div class="row" id="pl"></div>
+<section id="hub"><p>23 games · up to 4 players · everyone in the room plays the same round, highest score wins. The 👑 host picks the game.</p><div id="cards"></div></section>
+<section id="st" hidden>
+<div class="row"><button id="bk">← Games</button><b id="gt"></b><span id="tm"></span><span>Score: <b id="scv">0</b></span></div>
+<p id="rule" style="opacity:.8"></p><div id="play"></div></section>
+</main>
+<div id="ov" hidden><div id="ovt"></div><div class="row"><button class="ac" id="again">Play again</button><button id="ovb">Games</button></div></div>
+<script>
+const $=s=>document.querySelector(s),AL='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',AV=['🦊','🐼','🐸','🐙','🦄','🐯','🐵','🦉'];
+const rid=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(x=>AL[x%32]).join('');
+let me,RC,rm=null,un=null,peers=[],T=[],A,score=0,over=1,seed=1,cur=-1,curR=0,ign=0,lead=true;
+try{me=JSON.parse(localStorage.getItem('gaMe'))}catch(e){}
+if(!me||!me.id){me={id:'GUEST-'+rid(5),av:AV[crypto.getRandomValues(new Uint8Array(1))[0]%8]};try{localStorage.setItem('gaMe',JSON.stringify(me))}catch(e){}}
+$('#me').textContent=me.av+' '+me.id;
+function setSeed(s){let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);seed=h>>>0}
+const rnd=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296,R=n=>Math.floor(rnd()*n);
+const iv=(f,m)=>T.push(setInterval(f,m)),to=(f,m)=>T.push(setTimeout(f,m)),clearT=()=>{T.forEach(t=>{clearInterval(t);clearTimeout(t)});T=[]};
+const h=s=>{A.innerHTML=s},q=s=>A.querySelector(s),qa=s=>A.querySelectorAll(s);
+const mk=(t,f,c)=>{const d=document.createElement('button');d.textContent=t;d.onclick=f;if(c)d.className=c;return d};
+const pub=o=>{if(rm)rm.presence(o).catch(()=>{})};
+const add=n=>{if(over)return;score+=n;$('#scv').textContent=score;pub({s:score});ui()};
+function timer(s){const e=$('#tm');e.textContent='⏱ '+s;iv(()=>{e.textContent='⏱ '+--s;if(s<=0)end()},1000)}
+function end(){if(over)return;over=1;clearT();pub({s:score,d:1});$('#ovt').textContent='Final score: '+score;$('#ov').hidden=0;ui()}
+function stop(){over=1;clearT();$('#ov').hidden=1}
+function start(i,r){stop();cur=i;curR=r;setSeed(RC+i+r);score=0;over=0;$('#hub').hidden=1;$('#st').hidden=0;$('#gt').textContent=G[i][1]+' '+G[i][0];$('#rule').textContent=G[i][2];$('#tm').textContent='';$('#scv').textContent=0;A=$('#play');A.innerHTML='';pub({s:0,d:null});try{G[i][3](A)}catch(e){end()}}
+function pick(i){if(!lead){alert('The host 👑 picks the game – you follow.');return}const r=Date.now();pub({g:i,r:r,s:0});start(i,r)}
+function back(){stop();ign=curR;cur=-1;$('#st').hidden=1;$('#hub').hidden=0;if(lead)pub({g:null,r:null,s:0})}
+function ui(){
+ let P=rm?peers.filter(p=>p.kind=='viewer'&&p.presence&&p.presence.id).sort((a,b)=>(a.presence.t-b.presence.t)||(a.peer<b.peer?-1:1)):[];
+ if(rm&&P.findIndex(p=>p.isMe&&p.sameTab)>3){rm.leave().catch(()=>{});rm=null;if(un)un();P=[];$('#stat').textContent='🚫 Room full (4/4). Create a new room.'}
+ P=P.slice(0,4);lead=!rm||!P.length||(P[0].isMe&&P[0].sameTab);
+ const L=P.length?P:[{isMe:1,sameTab:1,presence:{id:me.id,av:me.av}}],pl=$('#pl');pl.textContent='';
+ L.forEach((p,i)=>{const x=p.presence,you=p.isMe&&p.sameTab,d=document.createElement('span');d.className='pc'+(you?' me':'');d.textContent=String(x.av||'🙂').slice(0,4)+' '+String(x.id).slice(0,12)+(i==0&&rm?' 👑':'')+' · '+(you?score:(x.s|0));pl.append(d)});
+ if(rm)$('#stat').textContent='🟢 Online room · '+P.length+'/4 players'+(lead?' · you are the host 👑':' · host picks the game');
+ else if(!$('#stat').textContent.startsWith('🚫'))$('#stat').textContent='🔴 Solo mode · live rooms need a signed-in claude.ai viewer';
+ if(rm&&!lead){const x=P[0].presence;if(typeof x.g=='number'&&G[x.g]&&(x.g!==cur||x.r!==curR)&&x.r!==ign)start(x.g,x.r)}
+}
+async function connect(){
+ if(un){un();un=null}if(rm){try{await rm.leave()}catch(e){}rm=null}peers=[];
+ try{const C=await claude.use('room');if(!C)throw 0;rm=await C.join('gr-'+RC.toLowerCase());
+  un=rm.onPeers(c=>{peers=c.peers;ui()},()=>{});pub({id:me.id,av:me.av,t:Date.now(),s:0})}catch(e){rm=null}
+ ui()}
+function join(c){c=c.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);if(!c)return;RC=c;$('#rc').textContent=c;try{location.hash=c}catch(e){}stop();back();$('#stat').textContent='';connect()}
+$('#nr').onclick=()=>join(rid(5));$('#jb').onclick=()=>join($('#ji').value);
+$('#cp').onclick=()=>{try{navigator.clipboard.writeText(RC)}catch(e){}$('#cp').textContent='Copied ✔'};
+$('#bk').onclick=back;$('#ovb').onclick=()=>{back()};$('#again').onclick=()=>{$('#ov').hidden=1;pick(cur)};
+
+const E3=['✊','✋','✌️'];
+const G=[
+['Tap Rush','👆','Tap as fast as you can for 10 seconds.',A=>{timer(10);h('');A.append(mk('TAP!',()=>add(1),'big'))}],
+['Reaction','⚡','Tap when it turns green. Early taps cost points. 3 rounds.',A=>{let n=0,t0,ok=0;h('');const b=mk('',()=>{if(ok)add(Math.max(0,1000-(Date.now()-t0))/10|0);else add(-20);clearT();r()},'big');A.append(b);
+ function r(){if(n++==3)return end();b.className='big';b.textContent='Wait…';ok=0;to(()=>{ok=1;t0=Date.now();b.className='big go';b.textContent='NOW!'},1000+R(2000))}r()}],
+['Math Blitz','➕','Solve as many sums as you can in 30s.',A=>{timer(30);h('<h2></h2><input type=number inputmode=numeric><button>Go</button>');let a,b,o;const s=q('h2'),i=q('input');
+ const nx=()=>{a=R(12)+2;b=R(12)+2;o=R(3);s.textContent=a+' '+'+−×'[o]+' '+b+' = ?';i.value='';i.focus()};
+ const go=()=>{add(+i.value==(o==0?a+b:o==1?a-b:a*b)?10:-5);nx()};q('button').onclick=go;i.onkeydown=e=>e.key=='Enter'&&go();nx()}],
+['Memory Match','🧠','Find all 8 pairs with few tries.',A=>{let o=[],m=0;h('<div class=g4></div>');const g=q('div');
+ [...'🍎🚀🐱⚽🎲🌵🎸🍕'].flatMap(x=>[x,x]).sort(()=>rnd()-.5).forEach(x=>{const d=mk('❓',()=>{if(d.disabled||o.length>1)return;d.textContent=x;d.disabled=1;o.push(d);
+  if(o.length==2){add(-1);if(o[0].textContent==x){add(11);o=[];if(++m==8)end()}else to(()=>{o.forEach(p=>{p.textContent='❓';p.disabled=0});o=[]},600)}});g.append(d)})}],
+['Whack-a-Mole','🐹','Hit the mole! 30 seconds.',A=>{timer(30);h('<div class=g3></div>');const g=q('div'),b=[];let m=-1;
+ for(let i=0;i<9;i++){const d=mk('🕳️',()=>{if(i==m){add(5);d.textContent='🕳️';m=-1}else add(-2)});b.push(d);g.append(d)}
+ iv(()=>{if(m>=0)b[m].textContent='🕳️';m=R(9);b[m].textContent='🐹'},650)}],
+['Color Clash','🎨','Does the ink color match the word? 30s.',A=>{timer(30);h('<h1></h1><button>✅ Match</button><button>❌ No</button>');const C=['red','blue','green','orange'],w=q('h1');let ok;
+ const nx=()=>{const a=R(4),b=rnd()<.5?a:R(4);ok=a==b;w.textContent=C[a].toUpperCase();w.style.color=C[b]};
+ qa('button').forEach((x,i)=>x.onclick=()=>{add((i==0)==ok?5:-5);nx()});nx()}],
+['Simon Says','🔴','Repeat the growing pattern.',A=>{h('<div class=g2></div><p></p>');const g=q('div'),p=q('p'),cl=['#e44','#4b4','#48f','#fc3'],s=[],bs=[];let i=0,busy=1;
+ const fl=k=>{bs[k].style.opacity=1;to(()=>bs[k].style.opacity=.45,250)};
+ cl.forEach((c,k)=>{const d=mk('',()=>{if(busy)return;fl(k);if(k!=s[i])return end();if(++i==s.length){add(s.length*10);busy=1;to(rd,700)}});d.style.background=c;d.style.opacity=.45;bs.push(d);g.append(d)});
+ function rd(){s.push(R(4));i=0;p.textContent='Watch…';s.forEach((k,j)=>to(()=>fl(k),j*500+300));to(()=>{busy=0;p.textContent='Your turn'},s.length*500+300)}rd()}],
+['Number Order','🔢','Tap 1 to 16 in order, fast!',A=>{h('<div class=g4></div>');const g=q('div'),t0=Date.now();let n=1;
+ [...Array(16)].map((_,i)=>i+1).sort(()=>rnd()-.5).forEach(x=>{const d=mk(x,()=>{if(x==n){d.disabled=1;n++;add(5);if(n>16){add(Math.max(0,300-((Date.now()-t0)/100|0)));end()}}else add(-2)});g.append(d)})}],
+['Odd One Out','🔍','Find the different face. 30s.',A=>{timer(30);h('<div class=g5></div>');const g=q('div'),P=[...'😀😃🙂🙃😊😎🥲🤓'];
+ const nx=()=>{g.innerHTML='';const a=R(8),b=(a+1+R(7))%8,o=R(25);for(let i=0;i<25;i++)g.append(mk(P[i==o?b:a],()=>{add(i==o?5:-3);nx()}))};nx()}],
+['Higher/Lower','🃏','Will the next card be higher or lower?',A=>{let c=R(13)+1,n=0;h('<h1></h1><button>⬆️ Higher</button><button>⬇️ Lower</button>');const s=q('h1');s.textContent='🃏 '+c;
+ qa('button').forEach((b,i)=>b.onclick=()=>{const d=R(13)+1;add(d==c?0:((d>c)==(i==0))?10:-5);c=d;s.textContent='🃏 '+c;if(++n==12)end()})}],
+['Typing Sprint','⌨️','Type the words. 30s.',A=>{timer(30);const W='game win fast jump quick lucky pixel boss level combo score rocket zoom flash arcade'.split(' ');h('<h1></h1><input autocapitalize=off>');let w;const i=q('input'),s=q('h1');
+ const nx=()=>{w=W[R(W.length)];s.textContent=w;i.value=''};i.oninput=()=>{if(i.value.trim().toLowerCase()==w){add(w.length*2);nx()}};nx();i.focus()}],
+['Push Your Luck','🎲','Roll to build a pile, Bank to keep it. A 1 loses the pile. 6 turns.',A=>{let t=0,n=1;h('<h1>🎲</h1><p></p>');const d=q('h1'),p=q('p'),nxt=()=>{t=0;if(++n>6)return end();p.textContent='Turn '+n+'/6'};p.textContent='Turn 1/6';
+ A.append(mk('Roll',()=>{const v=R(6)+1;d.textContent='🎲 '+v;if(v==1){nxt()}else{t+=v;p.textContent='Pile: '+t+' · turn '+n+'/6'}}),mk('Bank',()=>{add(t);nxt()}))}],
+['Coin Streak','🪙','Call the flip. One miss ends it.',A=>{let s=0;h('<h1>🪙</h1><button>Heads</button><button>Tails</button>');qa('button').forEach((b,i)=>b.onclick=()=>{const f=R(2);q('h1').textContent='🪙 '+(f?'Tails':'Heads');if(f==i)add(10*++s);else end()})}],
+['Rock Paper Bot','✊','Beat the bot. 10 rounds.',A=>{let n=0;h('<h1>🤖</h1><p>…</p>');E3.forEach((x,i)=>A.append(mk(x,()=>{const c=R(3),r=(i-c+3)%3;q('p').textContent='Bot: '+E3[c];add(r==1?10:r==2?-3:2);if(++n==10)end()})))}],
+['Star Count','⭐','Count the flashing stars. 8 rounds.',A=>{let n=0,k;h('<h1></h1><div></div>');const s=q('h1'),o=q('div');
+ const nx=()=>{if(n++==8)return end();k=R(12)+3;s.textContent='⭐'.repeat(k);o.innerHTML='';to(()=>{s.textContent='How many?';[k-1,k,k+1,k+2].sort(()=>rnd()-.5).forEach(v=>o.append(mk(v,()=>{add(v==k?10:-3);nx()})))},900)};nx()}],
+['Lane Dodge','🚗','Dodge the rocks! Survive as long as you can.',A=>{h('<pre style="font-size:2rem;line-height:1.2"></pre>');const pr=q('pre'),rows=Array(6).fill(-1);let p=1;
+ const dr=()=>{pr.textContent=rows.map((x,i)=>[0,1,2].map(c=>i==5&&c==p?'🚗':x==c?'🪨':'⬛').join('')).join('\n')};
+ A.append(mk('◀',()=>{p=Math.max(0,p-1);dr()}),mk('▶',()=>{p=Math.min(2,p+1);dr()}));
+ iv(()=>{rows.pop();rows.unshift(rnd()<.7?R(3):-1);if(rows[5]==p)return end();add(1);dr()},350);dr()}],
+['Lights Out','💡','Turn every light off. Faster is better.',A=>{h('<div class=g3></div>');const g=q('div'),s=Array(9).fill(0),b=[],t0=Date.now();
+ const dr=()=>b.forEach((d,i)=>d.textContent=s[i]?'💡':'⚫'),tg=i=>{[i,i%3>0?i-1:-1,i%3<2?i+1:-1,i-3,i+3].forEach(j=>{if(j>=0&&j<9)s[j]^=1})};
+ for(let i=0;i<9;i++){const d=mk('',()=>{tg(i);dr();if(!s.some(x=>x)){add(Math.max(10,200-((Date.now()-t0)/500|0)));end()}});b.push(d);g.append(d)}
+ for(let k=0;k<5;k++)tg(R(9));if(!s.some(x=>x))tg(4);dr()}],
+['Word Scramble','🔤','Unscramble the word. 30s.',A=>{timer(30);const W='planet rocket jungle pirate wizard castle dragon puzzle silver camera'.split(' ');h('<h1></h1><input autocapitalize=off><button>OK</button>');let w;const i=q('input'),s=q('h1');
+ const nx=()=>{w=W[R(W.length)];s.textContent=[...w].sort(()=>rnd()-.5).join('').toUpperCase();i.value=''},go=()=>{if(i.value.toLowerCase()==w){add(15);nx()}else add(-2)};q('button').onclick=go;i.onkeydown=e=>e.key=='Enter'&&go();nx()}],
+['Power Bar','🎯','Stop the bar in the middle. 5 tries.',A=>{h('<div class=bar><i></i></div>');const i=q('i');let x=0,d=1,n=0;iv(()=>{x+=d*3;if(x>=100||x<=0)d=-d;i.style.left=x+'%'},16);A.append(mk('STOP',()=>{add(Math.max(0,(100-Math.abs(x-50)*2)|0));if(++n==5)end()},'big'))}],
+['Balloon Pop','🎈','Pop balloons before they vanish. 20s.',A=>{timer(20);h('<div class=bar style="height:240px"></div>');const f=q('div');iv(()=>{const d=mk('🎈',()=>{add(5);d.remove()},'bl');d.style.left=R(85)+'%';d.style.top=R(80)+'%';f.append(d);to(()=>d.remove(),1200)},500)}],
+['Number Guess','❓','Find the secret number from 1 to 100 in few guesses.',A=>{const k=R(100)+1;let n=0;h('<input type=number inputmode=numeric><button>Guess</button><h2></h2>');const i=q('input'),o=q('h2');
+ q('button').onclick=()=>{const v=+i.value;n++;if(v==k){add(Math.max(10,110-n*10));end()}else o.textContent=v<k?'⬆️ Higher':'⬇️ Lower';i.value=''}}],
+['Even or Odd','🔟','Tap Even or Odd. 20s.',A=>{timer(20);h('<h1></h1><button>Even</button><button>Odd</button>');let v;const s=q('h1'),nx=()=>{v=R(99)+1;s.textContent=v};qa('button').forEach((b,i)=>b.onclick=()=>{add(v%2==i?5:-5);nx()});nx()}],
+['Bigger Number','⚖️','Tap the larger number. 20s.',A=>{timer(20);h('<div></div>');const o=q('div'),nx=()=>{const a=R(99),b=R(99);o.innerHTML='';[a,b].forEach(v=>o.append(mk(v,()=>{add(v>=Math.max(a,b)?5:-5);nx()},'big')))};nx()}]
+];
+G.forEach((g,i)=>{const b=mk('',()=>pick(i));b.innerHTML=g[1]+'<b></b>';b.lastChild.textContent=g[0];$('#cards').append(b)});
+RC=location.hash.slice(1).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8)||rid(5);$('#rc').textContent=RC;try{location.hash=RC}catch(e){}
+ui();connect();
+</script></body></html>
